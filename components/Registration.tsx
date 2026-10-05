@@ -243,6 +243,10 @@ Mohon dibantu proses selanjutnya. Terima kasih.`;
                   <span className="text-primary mt-1">•</span>
                   Tim kami akan menghubungi anda segera untuk konfirmasi setelah data di verifikasi
                 </li>
+                <li className="flex gap-3 text-sm text-ink-muted leading-relaxed font-light">
+                  <span className="text-primary mt-1">•</span>
+                  Proses pendaftaran kemitraan tidak menggunakan sistem pembayaran di tempat (COD), Pembayaran dilakukan melalui rekening resmi perusahaan setelah pengajian di ACC.
+                </li>
               </ul>
             </div>
 
