@@ -58,16 +58,17 @@ export async function POST(request: Request) {
       kind === "ktp" ? "ktp" : kind === "lokasi" ? "lokasi" : "dokumen";
     const shopSlug =
       typeof namaToko === "string" ? slugifyShopName(namaToko) : "mitra";
-    const uniqueId = crypto.randomUUID().slice(0, 8);
+    const uniqueId = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
     const ext = getImageExtension(file);
 
     const fileName = `${kindPrefix}-${shopSlug}-${uniqueId}.${ext}`;
     const pathname = `pendaftaran/${fileName}`;
 
     const blob = await put(pathname, file, {
-      access: "public",
+      access: "private",
       addRandomSuffix: false,
       contentType: file.type || undefined,
+      ttlDays: 30,
     });
 
     return Response.json({

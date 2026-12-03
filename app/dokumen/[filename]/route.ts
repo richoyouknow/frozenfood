@@ -1,9 +1,9 @@
-import { get } from "@vercel/blob";
+import { BlobNotFoundError, get } from "@vercel/blob";
 
 const SAFE_FILENAME_PATTERN = /^[a-z0-9-]+\.(jpg|jpeg|png|webp)$/i;
 
 export async function GET(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ filename: string }> }
 ) {
   if (!process.env.BLOB_READ_WRITE_TOKEN && !process.env.BLOB_STORE_ID) {
@@ -20,21 +20,13 @@ export async function GET(
 
   try {
     const result = await get(`pendaftaran/${filename}`, {
-      access: "public",
-      ifNoneMatch: request.headers.get("if-none-match") ?? undefined,
+      access: "private",
+      useCache: false,
     });
 
-    if (!result) {
-      return new Response("Foto tidak ditemukan.", { status: 404 });
-    }
-
-    if (result.statusCode === 304) {
-      return new Response(null, {
-        status: 304,
-        headers: {
-          ETag: result.blob.etag,
-          "Cache-Control": "public, max-age=31536000, immutable",
-        },
+    if (!result || result.statusCode !== 200) {
+      return new Response("Foto tidak ditemukan atau sudah kedaluwarsa.", {
+        status: 404,
       });
     }
 
@@ -43,12 +35,17 @@ export async function GET(
       headers: {
         "Content-Type": result.blob.contentType || "image/jpeg",
         "Content-Disposition": `inline; filename="${filename}"`,
-        "Cache-Control": "public, max-age=31536000, immutable",
-        ETag: result.blob.etag,
+        "Cache-Control": "private, no-store, max-age=0",
+        "X-Robots-Tag": "noindex, nofollow, noimageindex",
         "X-Content-Type-Options": "nosniff",
       },
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof BlobNotFoundError) {
+      return new Response("Foto tidak ditemukan atau sudah kedaluwarsa.", {
+        status: 404,
+      });
+    }
     return new Response("Gagal memuat foto.", { status: 500 });
   }
 }
