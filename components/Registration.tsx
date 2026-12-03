@@ -1,8 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Send } from "lucide-react";
+import { AlertCircle, CheckCircle2, ExternalLink, Loader2, Send } from "lucide-react";
+import PhotoUploadField from "@/components/PhotoUploadField";
+import { PhotoAsset, uploadImageToBlob } from "@/lib/image-upload";
+
+const ADMIN_WHATSAPP_NUMBER = "6285142426660";
+
+const PACKAGE_LABELS: Record<string, string> = {
+  paket1: "Paket 1 — Promo",
+  paket2: "Paket 2 — Usaha",
+  paket3: "Paket 3 — Bisnis",
+  paket4: "Paket 4 — Distributor",
+};
+
+interface SubmitSuccessState {
+  whatsappUrl: string;
+  popupBlocked: boolean;
+}
 
 export default function Registration({ 
   selectedPackage = "", 
@@ -19,42 +35,147 @@ export default function Registration({
     pembayaran: ""
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    const { namaToko, listrik, nomorHp, alamat, pembayaran } = formData;
-    
-    // Mapping paket value to label
-    const packageLabels: Record<string, string> = {
-      "paket1": "Paket 1 — Promo",
-      "paket2": "Paket 2 — Usaha",
-      "paket3": "Paket 3 — Bisnis",
-      "paket4": "Paket 4 — Distributor"
+  const [ktpPhoto, setKtpPhoto] = useState<PhotoAsset | null>(null);
+  const [lokasiPhoto, setLokasiPhoto] = useState<PhotoAsset | null>(null);
+  const [ktpError, setKtpError] = useState<string | null>(null);
+  const [lokasiError, setLokasiError] = useState<string | null>(null);
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitSuccess, setSubmitSuccess] = useState<SubmitSuccessState | null>(null);
+
+  const photoSectionRef = useRef<HTMLDivElement>(null);
+  const latestUrlsRef = useRef<{ ktp?: string; lokasi?: string }>({});
+
+  useEffect(() => {
+    latestUrlsRef.current = {
+      ktp: ktpPhoto?.previewUrl,
+      lokasi: lokasiPhoto?.previewUrl,
     };
+  }, [ktpPhoto, lokasiPhoto]);
 
-    const selectedPackageLabel = packageLabels[selectedPackage] || selectedPackage || "Belum dipilih";
+  useEffect(() => {
+    return () => {
+      if (latestUrlsRef.current.ktp) {
+        URL.revokeObjectURL(latestUrlsRef.current.ktp);
+      }
+      if (latestUrlsRef.current.lokasi) {
+        URL.revokeObjectURL(latestUrlsRef.current.lokasi);
+      }
+    };
+  }, []);
 
-    const message = `Halo Tim Frozen Food, saya ingin mendaftar sebagai mitra.
+  const handleKtpChange = (asset: PhotoAsset | null, error?: string | null) => {
+    if (ktpPhoto?.previewUrl && ktpPhoto.previewUrl !== asset?.previewUrl) {
+      URL.revokeObjectURL(ktpPhoto.previewUrl);
+    }
+    setKtpPhoto(asset);
+    setKtpError(error ?? null);
+    setSubmitError(null);
+    setSubmitSuccess(null);
+  };
+
+  const handleLokasiChange = (asset: PhotoAsset | null, error?: string | null) => {
+    if (lokasiPhoto?.previewUrl && lokasiPhoto.previewUrl !== asset?.previewUrl) {
+      URL.revokeObjectURL(lokasiPhoto.previewUrl);
+    }
+    setLokasiPhoto(asset);
+    setLokasiError(error ?? null);
+    setSubmitError(null);
+    setSubmitSuccess(null);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+
+    setSubmitError(null);
+    setSubmitSuccess(null);
+
+    const { namaToko, listrik, nomorHp, alamat, pembayaran } = formData;
+
+    const missingFields =
+      !namaToko.trim() ||
+      !listrik.trim() ||
+      !nomorHp.trim() ||
+      !alamat.trim() ||
+      !selectedPackage ||
+      !pembayaran;
+
+    let hasPhotoError = false;
+    if (!ktpPhoto) {
+      setKtpError("Foto KTP Calon Mitra wajib diunggah.");
+      hasPhotoError = true;
+    } else {
+      setKtpError(null);
+    }
+
+    if (!lokasiPhoto) {
+      setLokasiError("Foto Rumah / Tempat Usaha wajib diunggah.");
+      hasPhotoError = true;
+    } else {
+      setLokasiError(null);
+    }
+
+    if (missingFields || hasPhotoError || !ktpPhoto || !lokasiPhoto) {
+      setSubmitError("Mohon lengkapi semua data wajib dan unggah kedua foto sebelum mengirim pendaftaran.");
+      if (hasPhotoError) {
+        photoSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const [ktpUrl, lokasiUrl] = await Promise.all([
+        uploadImageToBlob(ktpPhoto.file, "ktp"),
+        uploadImageToBlob(lokasiPhoto.file, "lokasi"),
+      ]);
+
+      const selectedPackageLabel =
+        PACKAGE_LABELS[selectedPackage] || selectedPackage || "Belum dipilih";
+
+      const message = `Halo Tim Frozen Food, saya ingin mendaftar sebagai mitra.
 
 *Detail Pendaftaran:*
-- *Nama Toko:* ${namaToko || '-'}
-- *Kapasitas Listrik:* ${listrik || '-'} Watt
-- *Nomor HP:* ${nomorHp || '-'}
-- *Alamat Lengkap:* ${alamat || '-'}
+- *Nama Toko:* ${namaToko.trim() || "-"}
+- *Kapasitas Listrik:* ${listrik.trim() || "-"} Watt
+- *Nomor HP:* ${nomorHp.trim() || "-"}
+- *Alamat Lengkap:* ${alamat.trim() || "-"}
 - *Pilihan Paket:* ${selectedPackageLabel}
-- *Metode Pembayaran:* ${pembayaran.toUpperCase() || '-'}
+- *Metode Pembayaran:* ${pembayaran.toUpperCase() || "-"}
+
+*Lampiran Dokumen:*
+• Foto KTP: ${ktpUrl}
+• Foto Lokasi Usaha: ${lokasiUrl}
 
 Mohon dibantu proses selanjutnya. Terima kasih.`;
 
-    const encodedMessage = encodeURIComponent(message);
-    const whatsappUrl = `https://wa.me/6285142426660?text=${encodedMessage}`;
-    
-    window.open(whatsappUrl, "_blank");
+      const encodedMessage = encodeURIComponent(message);
+      const whatsappUrl = `https://wa.me/${ADMIN_WHATSAPP_NUMBER}?text=${encodedMessage}`;
+
+      const openedWindow = window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+      setSubmitSuccess({
+        whatsappUrl,
+        popupBlocked: !openedWindow,
+      });
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error
+          ? err.message
+          : "Terjadi kesalahan saat mengunggah foto. Silakan coba lagi.";
+      setSubmitError(errorMessage);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
+    if (submitError) setSubmitError(null);
+    if (submitSuccess) setSubmitSuccess(null);
   };
   return (
     <section id="daftar" className="py-32 bg-white relative">
@@ -169,9 +290,14 @@ Mohon dibantu proses selanjutnya. Terima kasih.`;
                 <div className="relative">
                   <select 
                     value={selectedPackage}
-                    onChange={(e) => onPackageChange?.(e.target.value)}
+                    onChange={(e) => {
+                      onPackageChange?.(e.target.value);
+                      if (submitError) setSubmitError(null);
+                      if (submitSuccess) setSubmitSuccess(null);
+                    }}
                     required
-                    className="w-full bg-slate-50 border border-slate-100 px-5 py-4 rounded-2xl text-navy focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/10 outline-none transition-all font-light appearance-none"
+                    disabled={isSubmitting}
+                    className="w-full bg-slate-50 border border-slate-100 px-5 py-4 rounded-2xl text-navy focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/10 outline-none transition-all font-light appearance-none disabled:opacity-60"
                   >
                     <option value="" disabled>Pilih Paket...</option>
                     <option value="paket1">Paket 1 — Promo</option>
@@ -192,7 +318,8 @@ Mohon dibantu proses selanjutnya. Terima kasih.`;
                     value={formData.pembayaran}
                     onChange={handleInputChange}
                     required
-                    className="w-full bg-slate-50 border border-slate-100 px-5 py-4 rounded-2xl text-navy focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/10 outline-none transition-all font-light appearance-none"
+                    disabled={isSubmitting}
+                    className="w-full bg-slate-50 border border-slate-100 px-5 py-4 rounded-2xl text-navy focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/10 outline-none transition-all font-light appearance-none disabled:opacity-60"
                   >
                     <option value="" disabled>Pilih Metode Pembayaran...</option>
                     <optgroup label="Transfer Bank">
@@ -224,6 +351,30 @@ Mohon dibantu proses selanjutnya. Terima kasih.`;
               </div>
             </div>
 
+            {/* Lampiran Foto KTP & Lokasi Usaha */}
+            <div ref={photoSectionRef} className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-2">
+              <PhotoUploadField
+                id="foto-ktp"
+                label="Foto KTP Calon Mitra"
+                helperText="Pastikan NIK dan nama terlihat jelas & tidak buram (JPG/PNG/WEBP, Maks. 5MB)."
+                value={ktpPhoto}
+                error={ktpError}
+                disabled={isSubmitting}
+                required
+                onChange={handleKtpChange}
+              />
+              <PhotoUploadField
+                id="foto-lokasi"
+                label="Foto Rumah / Tempat Usaha"
+                helperText="Tampilkan tampak depan rumah, toko, warung, atau kios yang akan digunakan untuk berjualan (Maks. 5MB)."
+                value={lokasiPhoto}
+                error={lokasiError}
+                disabled={isSubmitting}
+                required
+                onChange={handleLokasiChange}
+              />
+            </div>
+
             {/* Catatan Penting */}
             <div className="mt-8 bg-slate-50 rounded-2xl p-6 md:p-8 border border-slate-100">
               <h4 className="text-sm font-bold text-navy uppercase tracking-wider mb-4 flex items-center gap-2">
@@ -233,7 +384,7 @@ Mohon dibantu proses selanjutnya. Terima kasih.`;
               <ul className="space-y-3">
                 <li className="flex gap-3 text-sm text-ink-muted leading-relaxed font-light">
                   <span className="text-primary mt-1">•</span>
-                  Untuk dokumen pendukung seperti Foto KTP dan Foto Lokasi Usaha, silakan kirimkan menyusul melalui chat WhatsApp setelah Anda menekan tombol "Kirim Pendaftaran" di bawah ini.
+                  Foto KTP dan Foto Lokasi Usaha akan otomatis diunggah dan dilampirkan ke pesan WhatsApp admin saat Anda menekan tombol &quot;Kirim Pendaftaran&quot;.
                 </li>
                 <li className="flex gap-3 text-sm text-ink-muted leading-relaxed font-light">
                   <span className="text-primary mt-1">•</span>
@@ -250,12 +401,62 @@ Mohon dibantu proses selanjutnya. Terima kasih.`;
               </ul>
             </div>
 
+            {submitError && (
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700"
+              >
+                <AlertCircle size={18} className="shrink-0 mt-0.5 text-red-600" />
+                <p className="leading-relaxed">{submitError}</p>
+              </div>
+            )}
+
+            {submitSuccess && (
+              <div
+                role="status"
+                className="rounded-2xl border border-[#BFD6FF] bg-[#F7FAFF] px-5 py-4 text-sm text-[#0A266C]"
+              >
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 size={20} className="shrink-0 mt-0.5 text-[#1668E3]" />
+                  <div className="space-y-2">
+                    <p className="font-semibold text-[#0A266C]">
+                      Foto berhasil diunggah &amp; pesan WhatsApp siap dikirim!
+                    </p>
+                    <p className="text-xs text-ink-muted leading-relaxed">
+                      {submitSuccess.popupBlocked
+                        ? "Browser menahan tab otomatis. Silakan klik tombol di bawah untuk membuka WhatsApp admin beserta lampiran foto."
+                        : "Anda telah diarahkan ke WhatsApp admin. Jika halaman WhatsApp belum terbuka, klik tombol di bawah."}
+                    </p>
+                    <a
+                      href={submitSuccess.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-full bg-[#1668E3] hover:bg-[#0A266C] text-white text-xs font-bold px-4 py-2.5 transition-colors"
+                    >
+                      <ExternalLink size={14} />
+                      Buka WhatsApp Admin
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <button 
               type="submit"
-              className="w-full bg-navy hover:bg-primary text-white font-bold py-5 rounded-full transition-all duration-300 flex items-center justify-center gap-3 clean-shadow hover:-translate-y-1 shadow-xl shadow-navy/10"
+              disabled={isSubmitting}
+              className="w-full bg-navy hover:bg-primary text-white font-bold py-5 rounded-full transition-all duration-300 flex items-center justify-center gap-3 clean-shadow hover:-translate-y-1 shadow-xl shadow-navy/10 disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:bg-navy"
             >
-              <Send size={20} />
-              Kirim Pendaftaran
+              {isSubmitting ? (
+                <>
+                  <Loader2 size={20} className="animate-spin" />
+                  Mengunggah foto &amp; menyiapkan WhatsApp...
+                </>
+              ) : (
+                <>
+                  <Send size={20} />
+                  Kirim Pendaftaran
+                </>
+              )}
             </button>
 
           </form>
