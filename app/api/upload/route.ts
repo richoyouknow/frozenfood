@@ -63,9 +63,11 @@ export async function POST(request: Request) {
 
     const fileName = `${kindPrefix}-${shopSlug}-${uniqueId}.${ext}`;
     const pathname = `pendaftaran/${fileName}`;
+    const blobAccess =
+      process.env.BLOB_ACCESS === "private" ? "private" : "public";
 
     const blob = await put(pathname, file, {
-      access: "private",
+      access: blobAccess,
       addRandomSuffix: false,
       contentType: file.type || undefined,
       ttlDays: 30,

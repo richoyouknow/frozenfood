@@ -19,8 +19,10 @@ export async function GET(
   }
 
   try {
+    const blobAccess =
+      process.env.BLOB_ACCESS === "private" ? "private" : "public";
     const result = await get(`pendaftaran/${filename}`, {
-      access: "private",
+      access: blobAccess,
       useCache: false,
     });
 
