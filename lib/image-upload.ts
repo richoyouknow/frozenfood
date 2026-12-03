@@ -115,11 +115,15 @@ export async function compressImage(
 
 export async function uploadImageToBlob(
   file: File,
-  kind: "ktp" | "lokasi"
+  kind: "ktp" | "lokasi",
+  namaToko?: string
 ): Promise<string> {
   const formData = new FormData();
   formData.append("file", file);
   formData.append("kind", kind);
+  if (namaToko?.trim()) {
+    formData.append("namaToko", namaToko.trim());
+  }
 
   const response = await fetch("/api/upload", {
     method: "POST",
@@ -134,6 +138,10 @@ export async function uploadImageToBlob(
         ? String(data.error)
         : "Gagal mengunggah foto ke server.";
     throw new Error(apiMessage);
+  }
+
+  if (data?.path && typeof data.path === "string") {
+    return new URL(data.path, window.location.origin).toString();
   }
 
   const publicUrl = data?.url;

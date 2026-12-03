@@ -129,8 +129,8 @@ export default function Registration({
 
     try {
       const [ktpUrl, lokasiUrl] = await Promise.all([
-        uploadImageToBlob(ktpPhoto.file, "ktp"),
-        uploadImageToBlob(lokasiPhoto.file, "lokasi"),
+        uploadImageToBlob(ktpPhoto.file, "ktp", namaToko),
+        uploadImageToBlob(lokasiPhoto.file, "lokasi", namaToko),
       ]);
 
       const selectedPackageLabel =
